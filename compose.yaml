@@ -4,6 +4,7 @@
 
 services:
   tirreno-app:
+    hostname: tirreno
     image: tirreno/tirreno:latest
     pull_policy: always
     ports:
