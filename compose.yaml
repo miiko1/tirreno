@@ -13,6 +13,7 @@ services:
       DATABASE_URL: "postgres://tirreno:${secret}@tirreno-db:5432/tirreno"
       SITE: "localhost:8585"
       FORCE_HTTPS: "false"
+      ServerName: tirreno
     volumes:
       - tirreno-config:/var/www/html/config/local
       - tirreno-logs:/var/www/html/assets/logs
