@@ -11,6 +11,23 @@ A Docker Compose deployment of [tirreno](https://www.tirreno.com/), an open-sour
 
 The application waits for PostgreSQL to pass its health check before starting. Configuration, logs, and database data persist in Docker named volumes.
 
+On the homelab this stack is **not currently deployed** — no Dockhand stack and no public
+vhost; it is kept as a repo for on-demand use on the LAN (`http://<host>:8585`). When deployed,
+the pattern is a Dockhand git stack with `secret` in the Dockhand env store.
+
+## Architecture
+
+```
+LAN client ──> <host>:8585 ──> tirreno-app:80 ──postgres://tirreno:<secret>──> tirreno-db:5432
+                                (tirreno-network, private bridge)
+Volumes: tirreno-config -> /var/www/html/config/local
+         tirreno-logs   -> /var/www/html/assets/logs
+         tirreno-db     -> /var/lib/postgresql/data
+```
+
+`depends_on: condition: service_healthy` gates the app on `pg_isready`. Only the app publishes a
+port; Postgres stays on the private network.
+
 ## Prerequisites
 
 - Docker Engine with Docker Compose v2
@@ -25,7 +42,7 @@ The application waits for PostgreSQL to pass its health check before starting. C
    cd tirreno
    ```
 
-2. Set a strong PostgreSQL password in `.env`:
+2. Set a strong PostgreSQL password in `.env` (copy from `.env.example`):
 
    ```dotenv
    secret=replace-with-a-long-random-password
@@ -38,6 +55,60 @@ The application waits for PostgreSQL to pass its health check before starting. C
    ```
 
    Do not commit the real password or publish Compose output containing it.
+
+   The committed compose file (matches the repo exactly):
+
+   ```yaml
+   # tirreno with PostgreSQL
+   #
+   # Signup via http://localhost:8585/signup
+
+   services:
+     tirreno-app:
+       hostname: tirreno
+       image: tirreno/tirreno:latest
+       pull_policy: always
+       ports:
+         - "8585:80"
+       environment:
+         DATABASE_URL: "postgres://tirreno:${secret}@tirreno-db:5432/tirreno"
+         SITE: "localhost:8585"
+         FORCE_HTTPS: "false"
+         ServerName: tirreno
+       volumes:
+         - tirreno-config:/var/www/html/config/local
+         - tirreno-logs:/var/www/html/assets/logs
+       networks:
+         - tirreno-network
+       depends_on:
+           tirreno-db:
+               condition: service_healthy
+
+     tirreno-db:
+       image: postgres:15
+       environment:
+         POSTGRES_DB: tirreno
+         POSTGRES_USER: tirreno
+         POSTGRES_PASSWORD: $secret
+       volumes:
+         - tirreno-db:/var/lib/postgresql/data
+       networks:
+         - tirreno-network
+       healthcheck:
+         test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+         interval: 2s
+         timeout: 3s
+         retries: 10
+         start_period: 30s
+
+   networks:
+     tirreno-network:
+
+   volumes:
+     tirreno-config:
+     tirreno-logs:
+     tirreno-db:
+   ```
 
 3. Pull the images and start the stack:
 
